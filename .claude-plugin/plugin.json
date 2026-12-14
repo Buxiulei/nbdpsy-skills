@@ -1,6 +1,6 @@
 {
   "name": "nbdpsy-content",
-  "description": "给一个心理科普话题，AI 一条龙做完全套内容：官网长文（自动发布）→ 小红书图文笔记（含配图提示词）→ 带配音字幕的竖屏短视频，每一步先过 AI 质检再交付。最简用法：装好后对 AI 说一句「做一期 ×× 的全套内容」就开跑；也可以只用某一环——「写一篇长文」「拆成小红书」「把这篇做成视频」「审查这批图」。首次使用会自动自检环境：缺的依赖自动补装，缺密钥会教你找管理员要。",
+  "description": "NBDpsy 心理科普内容与运营工具包。11 个目录涵盖上手向导、内容编排、官网长文、小红书创作与运营、旧版脚本兼容、短视频、YouTube 中文版、微信服务号、独立审稿、内容拆解和管理员月报。发布、群发等操作须经用户明确授权。",
   "version": "2.43.2",
   "author": {
     "name": "Buxiulei"
@@ -23,6 +23,7 @@
   ],
   "skills": [
     "./nbdpsy-seo-artical-creator",
+    "./nbdpsy-xiaohongshu",
     "./nbdpsy-xiaohongshu-creator",
     "./nbdpsy-text-to-video",
     "./nbdpsy-youtube-transport",
