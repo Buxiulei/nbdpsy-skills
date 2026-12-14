@@ -1,7 +1,7 @@
 {
   "name": "nbdpsy-content",
   "description": "NBDpsy 心理科普内容与运营工具包。11 个目录涵盖上手向导、内容编排、官网长文、小红书创作与运营、旧版脚本兼容、短视频、YouTube 中文版、微信服务号、独立审稿、内容拆解和管理员月报。发布、群发等操作须经用户明确授权。",
-  "version": "2.43.2",
+  "version": "3.0.0",
   "author": {
     "name": "Buxiulei"
   },
