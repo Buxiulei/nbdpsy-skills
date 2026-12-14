@@ -50,19 +50,17 @@
 
 ### 产线（比通用五步多一步实例化）
 
+沿用[入口](../SKILL.md)的 `T2V` 和本片工作目录 `W`，两者均取绝对路径。先按[旁白规范 §九](narration-spec.md)核对连续稿，离线预检无需凭据。确认稿件和配音授权后再合成。画幅、背景及断句参数按实际档案设置。
+
 ```bash
-# ⓪ 写稿（在这三步之前）：判据只有「把事说清楚」，⛔ 不拿 12 字裁句子——见下「写稿口径」节
-# ① 口播 + 句级 cues（照常，⛔ 本版式不需要 kinetic 的 ASR 词级卡点）
-python3 tts_gen.py --engine minimax --timed --voice "Chinese (Mandarin)_Warm_Bestie" \
-        --text "$(cat narration.txt)" --out 工作目录/narration.mp3
-# ② 断句分屏 + 实例化（双闸在这一步；不过闸不出文件）
-python3 build_oneline.py --cues narration.mp3.cues.json --bg xianwen --canvas 3:4 --out 工作目录/
-# ③ 照常渲染（画幅由模板里的 render-canvas meta 自己声明，render_card.py 不用传参）
-cd 工作目录 && python3 render_card.py card-oneline.html out.mp4
+python3 "$T2V/scripts/build_oneline.py" --precheck "$W/narration.txt"
+python3 "$T2V/scripts/tts_gen.py" --engine minimax --timed --voice "Chinese (Mandarin)_Warm_Bestie" \
+  --text "$(cat "$W/narration.txt")" --out "$W/narration.mp3"
+python3 "$T2V/scripts/build_oneline.py" --cues "$W/narration.mp3.cues.json" --bg xianwen --canvas 3:4 --out "$W"
+python3 "$W/render_card.py" card-oneline.html out.mp4
 ```
 
-`build_oneline.py` 会把 `gsap.min.js` 和字体一并拷进工作目录——**模板不内置 GSAP 只会静默超时**
-（页面不报错，渲染器等 `window.SEEK` 等到死），所以这一步不能手工省略。
+预检只查断句，正式实例化须通过像素检查。oneline 使用句级 cues，无需 kinetic 的词级 ASR。`build_oneline.py` 把渲染器、`gsap.min.js` 和字体复制到 `W`。渲染器按自身目录读取字幕、音轨和 HTML，画幅取模板声明，成片落在 `$W/out.mp4`。若渲染器找不到母带模块，将 `$T2V/scripts/` 的 `audio_master.py` 和默认配乐所用的 `gen_bgm.py` 一同复制到 `W`。
 
 ### 🩸 单行硬闸门（本版式的命门）
 
@@ -619,49 +617,4 @@ md5 各不相同，差在 1 帧、383 个像素、最大通道差 1——这个�
 
 ## 交付与发布
 
-- 上传直链：`POST /api/admin/blog/posts/upload-video`（multipart `file` 字段**必须显式 `;type=video/mp4`**，
-  服务端按 MIME 判格式，curl 默认 octet-stream 会被拒）→ `https://database.nbdpsy.com/static/blog/videos/…`；
-- 发小红书**必经脚本层**：`nbdpsy-xiaohongshu-creator/scripts/publish_video.py`
-  （它落 job 行 = 台账先行，自动拆 `topics`，带 cover/collection/activity 与终态白名单轮询）。
-  ⛔ **手搓 payload 直调 `POST /api/publish-jobs` 是禁令**——job 337 就是这么发的：`#标签` 只写进正文成了纯文本，
-  回执 `topics_requested: []` / `topics_applied: []`，静默丢话题无人发现（实证见
-  `docs/2026-08-14-视频笔记发布事故实证-供skill重塑反例.md`）。图文有 `split_content_topics` 兜底，
-  视频直调裸奔没有任何保护。详见 xiaohongshu-creator SKILL 的发布步。
-- **发布是原子的，一条命令**（全文见 text-to-video SKILL「小红书视频笔记发布 · 原子发布主路径」）：
-  ① `publish_video.py --note … --video … --cover <③的封面>`（**`--cover` 必传**，闸门 A 靠它校验凭证）→
-  ② `--ledger-check`（**exit 0 才准报完成**，exit 4 ＝ 台账不存在 ＝ 没有证据）。
-  🔴 **2026-08-22（server 0.24.16）起不存在「发出去了但封面失败」**：要么 done（封面已核指纹），
-  要么 `cover_failed_publish_aborted` ＝ **整单弃发、笔记没发出去、⛔ 不会有重复笔记**。
-  ⚠️ server 已自动退避重试 3 次（2/10/30min）才落终态 ⇒ **退避已用光，⛔ 别惯性重发**；
-  要重发是**人工判断后的整单重发**。
-  🩸 旧版这里写着「预期回执就是 `exit 3` + `cover=error`，⛔ 别当发布失败去重发」——
-  那是发布入口 31/31 全败时期的绕行写法，**把红灯写进了规格当绿灯**，0.24.16 根治后**全部作废**。
-  ⚠️ `--fix-cover` 已降级为**老帖事后换封面 / 素脸哨兵告警的处置动作**，⛔ 不再是发布的一步。
-
-### 封面：本文档不做，一律回主流程③（⛔ 字卡短片没有自己的封面旁路）
-
-封面是三形态（图文轮播 / 文字版 / **视频**）**共用的同一道必经步**：`nbdpsy-xiaohongshu-creator`
-主流程第 **③ 步「封面」**，版式细则见其 `references/illustration-spec.md` §2-b。
-本节此前只写了一句"沿用小红书封面规范，见 §2-b"——**一句跨文档引用不构成流程**：
-执行者两次绕开它（① 拿平台截的第 0 帧当封面，实际是文字还没显出来的空白卡；② 自写深色 HTML
-渲染出命名合规的 `cover-*.jpg`），两次都被老板打回（原话「你居然都没有做封面！！！」，
-留痕见 `seo-geo/content/video/koubo-ziwoguanhuai/cover/cover-notes.md` 两轮修订）。所以改成硬指回：
-
-- **必须经③步出图**，并落**产出凭证** `cover-*.meta.json`（gen_images 回执的 job/session id + 提示词摘要）；
-  发布步逐张校验「有回执 **且** 回执提示词含本批风格档案的调色板/版式声明」，**无凭证一律拒发**；
-- ⛔ **命名合规 ≠ 过闸**：自造的文件也能叫 `cover-01.jpg`，但它拿不出回执——**判据是凭证，不是文件名**；
-- ⛔ **抽帧/截帧不得当投放封面**（`video_pack.py --cover-at` 的抽帧只用于内部预览）；
-- 封面比例 **3:4 竖版**（1080×1440，信息流按 3:4 展示），与成片 9:16 不同是正常的；
-- 🔴 **`--fix-cover` 是补救，⛔ 不是主路径的一步**（2026-08-22 随 server 0.24.16 定，见下）。
-  ⚠️ **这条规则半年内被翻过两次，⛔ 不是在翻烧饼**——每次都跟着服务端能力变：
-  ① 最早写「发布后补封面是**补救**」；② 2026-08-16 改成「是**主路径第②步**」——因为发布链那条
-  设封面入口 **31/31 全败**，`--fix-cover` 成了 server 修复前的**官方绕行路径**，每条片子都得跑；
-  ③ **2026-08-22 改回「补救」**——0.24.16 把那条内联链整体删除、发布改为**原子**，
-  **不存在"发出去了但封面失败"** ⇒ 那一步没有存在理由了。
-  ⇒ 它现在的位置：**存量素脸帖补封面 / 0.24.17 素脸哨兵告警时的指定处置动作**。
-  ⚠️ **素脸帖的完整处置是两步**：`--fix-cover` 补完封面后，还要 `note_ops.py --set-visibility --privacy 0` **人工转回公开**（0.24.18 起真素脸帖已被系统自动转私密；🔴 顺序必须**先补后转**，反序＝素脸公开裸奔且告警不会再响）。完整流程与坑见 text-to-video SKILL「`--fix-cover` 现在的位置」节。
-- ⛔ **「不许攒到回头一起补」这条纪律照旧**（它治的是拖延，⛔ 不是治封面）：
-  发完一条就把台账闭掉，⛔ 不许攒着一起收尾——会话一断，没闭的那行就没人认领
-  （事故第 2、3 条正是这么丢的）。判据：`--ledger-check` exit 0 才算这一条结束。
-- ⚠️ **形态边界**：能事后补封面的**只有视频/播客**；图文传 `--cover` 当场 `ValueError`、直调服务端 422，
-  **封面即首图、发出去即定、唯一补救是删稿重发**——⛔ 别把这条绕行套到图文上。
+投放前按[工序③ · 封面和议题合集归属](../../nbdpsy-xiaohongshu-creator/references/cover-and-series.md)制作独立 3:4 封面并核实同名 `.meta.json` 凭证，禁止用首帧、截帧或自制 HTML 代替。成片须经独立审查和人工终审。获发布授权后按[投放与复查](delivery.md)预演和提交。小红书只用 `publish_video.py` 带 `--cover` 发布，逐条检查回执和台账，`--ledger-check` 返回 0 才能报完成。禁止直调接口、自动重发或攒到最后补封面。

@@ -34,14 +34,16 @@
 
 ### 专门端点
 
+以下用于核对服务响应。执行操作走[技能入口](../SKILL.md)与[投递流程](delivery.md)规定的脚本。立即和定时发布、立即和定时群发、删除已发、菜单写入均需真实批复及 `--approval`。请求体表只描述接口，不能代替脚本检查与授权。
+
 | 端点 | 行为 |
 |---|---|
-| `POST /api/external/wechat/publish` | `{media_id}`（**服务端只收这一个字段**，标题跟着草稿走，发布时改不了）→ 提交发布，台账插 `publishing` 行，返回台账 id |
+| `POST /api/external/wechat/publish` | 脚本传 `{media_id, approval}`（标题跟着草稿走，发布时改不了）→ 提交发布，台账插 `publishing` 行，返回台账 id |
 | `POST /api/external/wechat/upload-image` | multipart，转发 `media/uploadimg`，返回 **mmbiz URL**（正文配图用；jpg/png ≤1MB） |
 | `POST /api/external/wechat/upload-material` | multipart，`type=image\|thumb`，返回**永久 media_id**（封面用） |
 | `POST /api/external/wechat/mass-send` | **高危**：`{article_ledger_id 或 media_id（二选一）, filter（**必填**）, confirm, note}`。`filter` = `{"is_to_all":true}` 或 `{"is_to_all":false,"tag_id":N}`——**服务端不给默认值**，漏填直接拒（防的就是「漏填 = 悄悄全员群发」），且**参数校验先于配额预检**，所以 `confirm:false` 的预检调用也必须带 filter。`confirm≠true` 时**不发**，只回本月配额现状；台账记 `msg_id` / `mass_sent_at`。**配额已用满 → 409**（`{success:false, error, quota_used, quota_total}`），这道闸**排在 confirm 预检之前**——配额满时不会先回一句 `success:true` 的假绿预检，带不带 `confirm` 都是 409 |
 | `POST /api/external/wechat/article-delete` | **高危**：`{article_id, index?, confirm}`。`confirm≠true` 只回警示；执行后台账标 `deleted` |
-| `GET /api/external/wechat/ledger` | `?status&limit&offset` 台账分页——**"线上有什么"的唯一权威** |
+| `GET /api/external/wechat/ledger` | `?status&limit&offset` 本系统台账分页，后台手动发表另查公众平台记录 |
 | `GET /api/external/wechat/ledger/:id` | 台账**单行直查**。「刚提交那条现在怎么样了」是最高频的一问，行数一多就翻不到，别用列表翻页找。id 不是整数 → 400；查无此行 → **404，且响应体是 JSON**（`{success:false, error}`，不是 axum 的裸文本） |
 | `POST /api/external/wechat/schedule` | `{job_type: publish\|mass_send, run_at(RFC3339 带时区), payload}` 入定时队列；`mass_send` 型同样要 `confirm`+`note`，`payload` 里带 `media_id` 与 `filter`（受众跟着任务进队列，到点原样用），入队即校验配额、执行时二次校验 |
 | `GET /api/external/wechat/schedule` | `?status` 队列查询。状态共**六**态：`pending` / `running` / `done` / `failed` / `unconfirmed` / `cancelled` |
@@ -56,11 +58,11 @@
 |---|---|
 | 换 token 有 **IP 白名单**，只认生产服务器固定出口 IP | 本机永远不直连微信；`40164` 只能找管理员核对白名单 |
 | AppSecret 不下发 | 运营电脑上没有、也不需要微信凭据，只有个人 API key |
-| 微信 API **没有原生定时参数** | 定时靠服务端队列到点执行；队列没跑=没发，`SCHED --list` 是准的 |
+| 微信 API **没有原生定时参数** | 服务端队列到点执行，查 `schedule_ops.py --list` 核对 |
 | **发布(freepublish) ≠ 群发(mass)** | 发布不推送粉丝、不占次数；群发**每自然月仅 4 次**。⚠️ **两者都不可逆**——差别在推不推送、占不占配额，⛔ 不在能不能反悔 |
 | 台账月计数只统计**经本系统**的群发 | 公众平台后台手动群发不计入，实际剩余可能更少——复述配额时必须带上这句 |
 | **已发布文章无修改 API** | 改 = 删 + 重发 → 换链接、阅读清零 |
-| `freepublish/batchget` **查不到已群发文章** | 别拿微信侧列表当权威，一律看台账 |
+| `freepublish/batchget` **查不到已群发文章** | 本系统发出的查台账，后台手动发表查后台记录 |
 | 正文是 **HTML 白名单沙盒** | 无 `class` / `<style>` 标签 / JS / `iframe` / `position`；图片必须先 uploadimg 换 mmbiz URL。故排版只走 `md2wechat.py` |
 | 自定义菜单**客户端缓存约 24h** | apply 成功不等于粉丝立刻看到；让运营取消关注再关注可即时验证 |
 | 菜单结构上限（微信官方文档） | 一级最多 3 个、每个一级下二级最多 5 个；一级名 ≤4 汉字、二级 ≤7 汉字，超出以 `...` 显示 |

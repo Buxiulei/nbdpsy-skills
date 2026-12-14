@@ -99,8 +99,7 @@
    不给主题背景**，只给逐字稿；要求两份输出——逐行卡点标注 + 逐段大意复述；
    复述与原意不符处按理解断裂修稿，修完的行**再过一次首听**。
 2. **DeepSeek 三轮（辅）**：3 轮 temperature 0.3，**取并集逐条人工裁决留痕**
-   （⛔交集会滤掉真问题；播客稿审校口径与 `narration-spec.md` 第二节的「机器自动改稿
-   取交集」场景不同——这里裁决人是 agent，噪声成本低、漏报成本高）。
+   （个别轮次发现的问题也要裁决，普通独白审校规则见[旁白规范 §二](narration-spec.md)）。
    对谈稿额外审两项：**像不像真人对话**（播音腔/互相念稿感）、**角色一致性**
    （引导者不突然变专家、阐述者不突然装小白）。
 3. **禁词表 grep（机械闸门）**：品性/构念/被试/基线/拒斥/负性/复现/可推广性/转引/
@@ -112,9 +111,7 @@
 - 逐行合成（`tts_gen.py --engine minimax --timed`），行间静音按 `pause_after` 用 ffmpeg
   anullsrc 垫；产出 `podcast.mp3` + 合并时间轴 `podcast.cues.json`
   （每行一条 cue：`{speaker, text, start, end}`——字幕与说话人高亮都靠它）。
-- 音色：女声=温暖闺蜜（现役）；**男声待选**（候选：温润男声 `Chinese (Mandarin)_Gentleman`、
-  电台男主播 `Chinese (Mandarin)_Radio_Host`、真诚青年 `Chinese (Mandarin)_Sincere_Adult`，
-  试音后老板定）。
+- 按[风格档案](setup-and-style.md)核对双声的音色和授权，先试音再全篇合成。
 - 成本：对谈 10 分钟 ≈ 2600 字 ≈ ¥1.8（speech-2.8-hd），忽略不计。
 
 ### ④ HTML 播放器页（`assets/podcast_player.html` 模板）
@@ -147,7 +144,7 @@
 **怎么用**：
 
 ```bash
-python3 scripts/record_podcast.py <workdir>/podcast.json --theme zhishang --fade-out 1.5
+python3 "$T2V/scripts/record_podcast.py" "$W/podcast.json" --theme zhishang --fade-out 1.5
 ```
 
 `--theme` 只接受 `shenye` / `zhishang`，写别的**直接报错退出**（⛔ 不静默回落到默认——
@@ -185,37 +182,21 @@ python3 scripts/record_podcast.py <workdir>/podcast.json --theme zhishang --fade
 - Playwright chromium 打开页面 → 720×1280 视口 → `page.video` 录制 → 播放到 `__done` →
   ffmpeg 把录屏视频与 `podcast.mp3` 混轨（录屏声道丢弃，用原始音频保音质）+ faststart。
 - 片尾 `fade_out`。
-- 🔴 **投放封面不在本文档做，一律回主流程③**（2026-08-14 删旁路）：封面是三形态（图文轮播／文字版／**视频·播客**）
-  **共用的同一道必经步**——`nbdpsy-xiaohongshu-creator` 主流程第 **③ 步「封面」**（版式细则见其
-  `references/illustration-spec.md` §2-b），出图后落**产出凭证** `cover-*.meta.json`，**无凭证拒发**。
-  📌 **本行原写「封面沿用『封面首帧』能力（compose 的 `cover`）」——已删**：拿片子的帧当封面
-  与 2026-08-13 事故里第一次绕规范（平台截第 0 帧、文字还没显出来的空白卡）**同型**，被老板打回
-  （原话「你居然都没有做封面！！！」）。`compose` 的 `cover` 只够内部预览/自查用，**⛔ 不是投放封面**。
-- ⚠️ **发小红书的封面图必须 3:4 竖版**（1080×1440），**不是** 9:16——信息流按 3:4 展示，
-  传 9:16 会被上下裁切、标题字被切掉（2026-08-08 首批 8 条实翻车）。视频本身仍是 9:16 竖屏，
-  封面是独立的图，两者比例不同是正常的。**发布前先把封面比例核对一遍**（发布时就传对，成本最低）。
-- 🔴 **`--fix-cover` 是补救，⛔ 不是主路径的一步**（2026-08-22 随 server 0.24.16 定）。
-  ⚠️ **这条规则半年内被翻过两次，⛔ 不是在翻烧饼**——每次都跟着服务端能力变：
-  最早写「补救」→ 2026-08-16 因发布链设封面入口 **31/31 全败**改成「主路径第②步」（官方绕行）→
-  **2026-08-22 改回「补救」**：0.24.16 把那条内联链整体删除、发布改为**原子**，
-  **不存在"发出去了但封面失败"**。⇒ 它现在用于**存量素脸帖 / 素脸哨兵告警的处置**。
-  ⚠️ **素脸帖的完整处置是两步**：`--fix-cover` 补完封面后，还要 `note_ops.py --set-visibility --privacy 0` **人工转回公开**（0.24.18 起真素脸帖已被系统自动转私密；🔴 顺序必须**先补后转**，反序＝素脸公开裸奔且告警不会再响）。完整流程与坑见 text-to-video SKILL「`--fix-cover` 现在的位置」节。
-  ⚠️ 更早那条「已发布笔记的封面改不了」**仍然作废**——改得了，走 `note-components` 更新页语境。
-- **发布是原子的，一条命令**（全文见 text-to-video SKILL「小红书视频笔记发布 · 原子发布主路径」）：
-  ① `publish_video.py --note … --audio … --cover <③的封面>`（**`--cover` 必传**，闸门 A 靠它校验凭证）→
-  ② `--ledger-check`（**exit 0 才准报完成**，exit 4 ＝ 台账不存在 ＝ 没有证据）。
-  🔴 **2026-08-22（server 0.24.16）起不存在「发出去了但封面失败」**：要么 done（封面已核指纹），
-  要么 `cover_failed_publish_aborted` ＝ **整单弃发、笔记没发出去、⛔ 不会有重复笔记**。
-  ⚠️ server 已自动退避重试 3 次（2/10/30min）才落终态 ⇒ **退避已用光，⛔ 别惯性重发**；
-  要重发是**人工判断后的整单重发**。
-  🩸 旧版这里写着「预期回执就是 `exit 3` + `cover=error`，⛔ 别当发布失败去重发」——
-  那是发布入口 31/31 全败时期的绕行写法，**把红灯写进了规格当绿灯**，0.24.16 根治后**全部作废**。
-  ⚠️ `--fix-cover` 已降级为**老帖事后换封面 / 素脸哨兵告警的处置动作**，⛔ 不再是发布的一步。
 
-## 与「笔记微电影」的公用件
+按顺序执行，使用风格档案时两条命令都加 `--style "$W/style.json"`。
 
-TTS（tts_gen 三引擎）、DeepSeek 审校流程、**封面（一律回 xiaohongshu-creator 主流程③，本形态无旁路）**、`fade_out`、
-发布链路全部复用；新增件只有：对谈稿格式与驱动脚本（`podcast_gen.py`）、播放器模板、录屏脚本。
+```bash
+python3 "$T2V/scripts/podcast_gen.py" synth "$W/podcast.json"
+python3 "$T2V/scripts/record_podcast.py" "$W/podcast.json"
+```
+
+录屏主题可指定 `--theme shenye` 或 `--theme zhishang`。逐段回看 `podcast-final.mp4` 的字幕、高亮和混音，按[声音检查表](audio-checklist.md)核对实测值。
+
+## 交付与发布
+
+发布音频用 `--audio` 指定 `podcast.mp3`，发布录屏 MP4 用 `--video`。播放器封面和录屏首帧仅供片内使用。
+
+投放前按[工序③ · 封面和议题合集归属](../../nbdpsy-xiaohongshu-creator/references/cover-and-series.md)制作独立 3:4 封面并核实同名 `.meta.json` 凭证，禁止用首帧、截帧或自制 HTML 代替。成片须经独立审查和人工终审。获发布授权后按[投放与复查](delivery.md)预演和提交。小红书只用 `publish_video.py` 带 `--cover` 发布，逐条检查回执和台账，`--ledger-check` 返回 0 才能报完成。禁止直调接口、自动重发或攒到最后补封面。
 
 ## 已定案（2026-08-07 老板逐项验收）
 

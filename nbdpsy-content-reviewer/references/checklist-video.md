@@ -1,6 +1,6 @@
 # 视频审查清单（短视频成片）
 
-> 审查对象：nbdpsy-text-to-video 工作目录（shots.json / shot-NN.mp4 / narr-NN.mp3 / narr-NN.mp3.cues.json / manifest.json / final.mp4）。
+> 审查对象为 `nbdpsy-text-to-video` 实际输出的成片和对应工作目录。下文 `<final.mp4>` 表示本版成片实际路径。
 > 立场：预设有问题，逐条找证据；不确定按 FAIL。
 > **铁律：判断性条目必须抽帧/抽段实际观看**——至少覆盖首镜、中间一镜、末镜三处（用 ffmpeg 抽帧或直接播放片段取证）；未看片得出的结论视为审查无效。
 
@@ -21,17 +21,24 @@
 
 ---
 
-## 确定性检查（先跑，JSON 输出与 exit code 原样记入报告）
+## 确定性检查
+
+先记实际成片、口播稿与工作目录。命令和输出脱敏后记入报告。对不适用的检查说明理由与替代证据。
 
 `{SKILL_DIR}` = nbdpsy-content-reviewer 本 skill 目录；`{T2V}` = 同级的 `../nbdpsy-text-to-video`。
 
 | # | 命令 | 预期 | exit 语义 |
 |---|------|------|-----------|
-| 确-1 | `python3 {SKILL_DIR}/scripts/check_video.py --workdir <dir>` | 时长/时间轴/成片完整全过 | JSON 输出；任一未过 exit 1。检查项：每镜 shot-NN.mp4 ffprobe 实测时长 ∈[4,15]±0.5s；cues 每镜单调递增且末句 ≤ 旁白实测时长+0.2s；final.mp4 总时长 ≈ Σ每镜时长 ±10%；总时长 ∈[--total-min,--total-max]（默认 30–180s，可按用户对该条视频的要求覆写） |
-| 确-2 | `python3 {T2V}/scripts/check_narration.py --shots <dir>/shots.json` | 每镜口播 ≤100 汉字（**时长的代理量**） | 🔴 **写作指导，⛔ FAIL**（2026-09-06 T247/T253）：超界只记提示、列出 `over[]` 的镜号与超出量。**实体已同步改**：`check_narration.py` 的 `ok` 不再含超字数（exit 0）、`build_manifest.py` 与 `slideshow_video.py` 不再因它阻断；**`blind`（全镜读到 0 汉字＝闸门没跑）与结构自证⛔跟着松，仍 FAIL**。JSON 的 `over[]` 直接给镜号/字数/超了多少。⚠️ 同时吐 `warnings[]`（十四律软提醒），那部分**不据此判 FAIL**，拿去喂下面的判-8 |
-| 确-3 | `ffmpeg -hide_banner -nostats -i <final.mp4> -af loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json -f null - 2>&1 \| tail -20` | `input_i` ∈ **−16 ±1 LUFS**；`input_tp` ≤ **−1.2 dBTP** | 无 exit 码，**读数字判**。超出 = FAIL（老板 2026-08-16 实听投诉「背景音太小」的根因就是这条没人量）。口径真源：`{T2V}/references/audio-checklist.md` §一 A1/A2 |
+| 确-1 | 仅分镜目录有 `shot-NN.mp4`、逐镜音频与 cues、`final.mp4` 的产线执行 `python3 {SKILL_DIR}/scripts/check_video.py --workdir <dir>` | 时长/时间轴/成片完整全过 | 分镜产线缺件必须报错。退出 1 查失败项，2 查目录。每镜 shot-NN.mp4 ffprobe 实测时长 ∈[4,15]±0.5s；cues 每镜单调递增且末句 ≤ 旁白实测时长+0.2s；final.mp4 总时长 ≈ Σ每镜时长 ±10%；总时长 ∈[--total-min,--total-max]（默认 30–180s，可按用户对该条视频的要求覆写） |
+| 确-2 | `python3 {T2V}/scripts/check_narration.py --shots <dir>/shots.json`，其他输入见下 | 口播可解析，自证逐字匹配 | `blind` 或自证失败判 FAIL。`over[]` 的每镜 100 汉字为写作指导，超界记提示。`warnings[]` 转判-8 人工核实。 |
+| 确-3 | `ffmpeg -hide_banner -nostats -i <final.mp4> -af loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json -f null - 2>&1 \| tail -20` | `input_i` ∈ **−16 ±1 LUFS**；`input_tp` ≤ **−1.2 dBTP** | 确认 ffmpeg 成功输出实测数值，管道末端的退出码不能证明测量成功。超出 = FAIL（老板 2026-08-16 实听投诉「背景音太小」的根因就是这条没人量）。口径真源：`{T2V}/references/audio-checklist.md` §一 A1/A2 |
 | 确-4 | `ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,channels,sample_rate -of default=nw=1 <final.mp4>` | `aac` / `channels=2` / `sample_rate=48000` | 读数字判；不符 = `major`（A3 口径：单声道手机外放更闷、采样率漂移会让某些播放器变调） |
-| 确-5 | `python3 {SKILL_DIR}/scripts/check_video_crisis.py --workdir <dir>` <br>走豁免时加 `--exempt-quote "<处置权句原话>"` | `verdict: ok` / `exempt` / `no_trigger` | **exit 1 = 命中 6-a 触发词却没有声明、且没给可核的豁免依据**；**exit 2 = 量不出来**（找不到口播稿）——🔴 **exit 2 ⛔ 不是「没有声明」，别照它去补**。判据与处置见判-6 |
+| 确-5 | `python3 {SKILL_DIR}/scripts/check_video_crisis.py --workdir <dir>`，6-b 豁免加 `--exempt-quote "<处置权句原话>"` | `ok` / `exempt` / `no_trigger` 后仍要按判-6 人审 | 退出 1 按 `verdict` 分流，退出 2 表示无法测量。见判-6e。 |
+
+- **确-1 按生产方式选择。** 常规分镜片缺任何预期镜头或旁白都要追查。没有逐镜文件的轮播、字卡或播客，按相应片型规格检查实际时间轴、音频、成片和页数，用 `ffprobe -v error -show_entries format=duration -of default=nw=1 "$FINAL"` 实测总时长。不得套用微电影每镜时长和文件命名。
+- **电影化分段另核镜数。** `check_video.py` 优先按 `shots` 核计划镜数，缺失或为空时读取 `beats`。[微电影 v3](../../nbdpsy-text-to-video/references/microfilm.md) 的 `segments` 是生成段，不计作镜头。v3 按 `beats` 逐镜核实 `shot-NN.mp4`、`narr-NN.mp3` 与 `narr-NN.mp3.cues.json` 的编号、内容和时长，再对照成片。缺件判 FAIL，不能单凭脚本输出签 PASS。生成段的时长不要按单镜限制判。
+- **确-2 选一个输入。** 分镜稿用 `--shots`，分页口播稿用 `--script-file`，连续口播稿用 `--continuous-file`。拿到结构自证文件时另加 `--intent-file`，核对钩子、场景和收尾原句。输出没有 `intent` 说明未检，须逐条人工核实。对谈或外录音频按实际说话人和时间点对稿。确无旁白时记录依据，不能用跳过代替实听。
+- **确-3 至确-5 按实际成片核验。** 多份稿件同在时检查确-5 输出的 `source` 是否对应当前版，防止读到旧稿声明。确-5 不能直接从 `beats` 取口播，若没有其他可读来源，按实际音轨、字幕和 `beats` 对照。机器无法测量须补取成片证据，必要项缺证不能 PASS。
 
 > ⚠️ **确-3 是本清单唯一的绝对响度量具，别用耳朵替代**。相对量（BGM 压差）全对得上、绝对量整体不合格，
 > 是这条产线出过的真实事故形状——每一项单看都「按规范做了」，合起来是一条手机外放听不清的片子。
@@ -105,9 +112,7 @@
    ⛔ 「我判断这条不需要」不算依据——豁免不留证据，等于这条闸门在这次审查里没存在过。
 
    **6-e｜确-5 这个闸门替你做什么、⛔ 不替你做什么**（2026-08-22 上线）
-   `check_video_crisis.py` 只做**两件确定性的事**：① 声明在不在（两种数字写法都认）；
-   ② 走豁免时，**你引的那句处置权句是不是真在口播稿里**。
-   ⇒ **语义判断留给你，「你说的话是否属实」交给脚本。**
+   检查声明、时段表述和豁免原句。`h24_violation` 表示时段标注违规，即便声明已在也判 FAIL。`exempt_quote_missing` 表示豁免引句不在当前口播中，不能放行。`needs_exemption` 需按 6-a、6-b 核实声明或豁免证据。脚本无法代替语义判断。
    - 🔴 **⛔ 它不判"这条片该不该有声明"**：`needs_exemption` 的意思是「**要你看一眼并给依据**」，
      ⛔ 不是「这条违规」。⚠️ 实测「创伤后应激」在 **7 条 brand 品牌片**里全部命中——
      那是账号**自我介绍**时说自己聊什么。**提及诊断名词 ≠ 让观众对号入座**，
@@ -115,8 +120,7 @@
    - **触发词是高召回不是全覆盖**：`no_trigger`（exit 0）**不等于判-6 过了**，仍要按 6-a/6-b 人工判一遍。
    - **exit 2 是「量不出来」**（找不到口播稿）：`benchmark-*` 是别人的片、放映线的声明可能
      **烧在图上**。⛔ 别把它读成「没有声明」然后去补——那会给合规片补出重复声明。
-   > 📌 笔记线的 `check_compliance.py` **不能直接拿来查视频**：它判的是 `"12356" in text`，
-   > 对写中文数字的口播稿会**误报缺失**（见 6-d）。两条线的量具各用各的。
+   > 笔记线的 `check_compliance.py` 不替代视频检查，口播、字幕和实际画面要分别核实。
    > 📌 与笔记线的口径差异（**知道就好，⛔ 别互相套用**）：`checklist-note.md` 的豁免是按
    > **篇型**（咨询师推介笔记走 `--no-crisis`），本条的豁免是按**内容性质**（给标签 vs 给选择权）。
    > 视频线没有"推介片"这种稳定篇型，按篇型豁免会落空。

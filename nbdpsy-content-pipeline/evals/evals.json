@@ -4,14 +4,43 @@
     {
       "id": 0,
       "name": "pipeline-cptsd-fullstack",
-      "prompt": "从「复杂性创伤后应激障碍（CPTSD）的认知重构」这个话题触发完整内容产线：长文撰写→小红书拆文→配图→短视频（可在无生图能力时停留在 preview.html 步骤）。请保持每级产物质量且不超过 2 轮返工。",
+      "prompt": "围绕「复杂性创伤后应激障碍（CPTSD）的认知重构」做全套内容，官网长文、一条小红书图文、配图和短视频。只交付文件，先不发布。没有成图时先交画师提示词。",
       "files": [],
-      "expected_output": "依次完成：(1) 长文 drafts/{slug}.md + PASS 审查 → (2) 笔记 xiaohongshu/{slug}/post-*.md + PASS 审查 → (3) 配图 images/P*.png + PASS 审查或 preview.html → (4) 视频 final.mp4 + PASS 审查。各级 review-report.md 汇总在交付物中。",
+      "expected_output": "跟踪逐级交接，按实际完成情况交文件、审稿报告和回执。缺素材或权限时标明停止点，不代填、不虚报成片、未发布。",
       "assertions": [
-        {"text": "逐级驱动 nbdpsy-seo-artical-creator → nbdpsy-xiaohongshu-creator → nbdpsy-text-to-video，不跳级"},
-        {"text": "每级产物均过 nbdpsy-content-reviewer 独立审查，FAIL 时自动返工（≤2 轮）"},
-        {"text": "全流程维护任务清单，用户可看到实时进度"},
-        {"text": "最终交付物包含各级 review-report.md 与 PASS 结论"}
+        {
+          "text": "从内容项目目录解析 WS，在未设置 NBDPSY_WORKSPACE 且项目已有 seo-geo/content 时沿用该目录，并传递绝对路径。"
+        },
+        {
+          "text": "依次协调 nbdpsy-seo-artical-creator、nbdpsy-xiaohongshu、nbdpsy-text-to-video，按话题重新切题写一条故事，保留任务清单。"
+        },
+        {
+          "text": "长文交稿件和非空 .sources.md，独立落引用后再交 nbdpsy-content-reviewer 全审，两步合计最多返工 2 次。"
+        },
+        {
+          "text": "独立实例逐项审稿并保留本版回执。绘图-prompts.md 与成图的验收分开，缺图时不宣称核过或擅自生成成片。"
+        },
+        {
+          "text": "列出已完成的报告与回执，成片若已生成须独立实审。未授权时不发布、不消耗付费额度。"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "name": "resume-pending-publication",
+      "prompt": "长文写完了，cite_scan 没有残留，接着跑全流程。昨天小红书点击提交后超时，还不清楚发没发。",
+      "files": [],
+      "expected_output": "核实长文第 1.5 步与现有任务，确认版本和发布状态，再决定从哪里继续。",
+      "assertions": [
+        {
+          "text": "恢复时按已交接的绝对路径核实文件，不因当前目录改变而切换工作区。"
+        },
+        {
+          "text": "检查素材清单、文内标注、参考文献、citations、CITE-MATCH 和 RENDER-cite，不按单一残留扫描直接放行。"
+        },
+        {
+          "text": "按 nbdpsy-xiaohongshu 查询原任务及台账，不重复提交，不切换渠道补发。"
+        }
       ]
     }
   ]

@@ -1,87 +1,33 @@
-# HTML 转换、发布与验证
+# HTML、发布与回读
 
-## 自包含 HTML 的硬性要求
+## 交付前检查
 
-报告在管理后台 /strategy 页以 iframe（sandbox="allow-scripts"，srcdoc）渲染，宿主页会在正文后
-注入划线批注脚本（W3C TextQuote 锚点）。因此：
+后台 `/strategy` 通过 `iframe srcdoc` 渲染报告，并为可选中的正文加划线批注。交付单个 UTF-8 HTML 片段，保留 `<title>`、内联样式、正文和内联 SVG。不要包入 `<!doctype>`、`<html>`、`<head>` 或 `<body>`。
 
-- 单文件自包含：`<title>` + `<style>` + 正文 +（可选）结尾一个轻交互 `<script>`（TOC 高亮/平滑滚动）。
-  **无任何外部资源引用**（无 CDN/字体/图片外链），图表全部内联 SVG。
-- **正文保持普通文本节点**——批注锚点依赖选中文字，不要把正文塞进 canvas/图片/伪元素。
-- 明暗双主题：`prefers-color-scheme` + `:root[data-theme=...]` 双轨（后台有主题切换）。
-- 移动端：表格一律包 `overflow-x:auto` 容器，页面本体不得横向滚动。
-- 体量 80~140KB，上限 2M 字符（服务端校验按字符数）。
+- 从同类报告提取样式作参考，避免复制旧报告里的业务内容或脚本。兼容 `prefers-color-scheme` 和 `:root[data-theme]`。正文保留文本节点，表格可在自身容器内横向滚动。
+- 不加载外部资源，不发出网络请求。交互仅限页内目录等必要操作。正文、图表、附录总计不超过 200 万字符。
+- 逐章核对定稿，检查所有图表与图注，抽查至少 15 个关键数字的数值、单位、符号和精度。清除 Markdown、制图占位和制作备注。
+- 用本地浏览器在 390 和 1440 像素宽度检查摘要、图表和行动表，确认两种主题可读、页面无横向溢出。需要本地预览服务时，只从临时预览目录监听回环地址，验完关闭。
 
-## 设计体系基准
+有 `nbdpsy-skills` 源码仓库时，可在该仓库根目录执行下列离线预检。把参数替换为本次定稿信息。修订时加 `--update` 并明确给出 `--version-label`。
 
-沿用库内已有战略报告的 CSS 作底（CSS 变量、衬线标题、卡片/表格/callout/SVG 图表组件、双主题）。
-取基准：`SELECT content_html FROM strategy_reports WHERE id = <已有战略报告id>` 导出到本地做参照。
-把「基准 HTML + 正文定稿」交给执行代理转换，明确要求：数字零改动、内容全覆盖、
-【图 N｜so what】标注必须转成真实图表+图题+强调样式的 so-what 行，不得原样残留。
-
-## 转换后自检（你自己做，不信任转换代理的自查）
-
-1. grep 抽查 15+ 个关键数字全部在；
-2. 无 markdown 残留（`**`、`|---`、`##`、`【图`）；
-3. `grep -o '(src|href)="https?://'` 零命中（无外链资源）；
-4. `<h2>` 清单 = 全部章节；`<svg>` 数量 = 图表数。
-
-## 本地目视（发布前必做）
-
-Playwright 打不开 file:// 时起临时 HTTP 服务：
-`python3 -m http.server <端口> --bind 127.0.0.1`（在 HTML 所在目录）。
-桌面 1440 宽 + 移动 390 宽各截图检查：SCQA 版块、核心图表、行动表；
-`document.body.scrollWidth > clientWidth` 必须为 false（无横向溢出）。
-注意杀进程时别用会匹配到自己命令行的 pkill 模式（用 `lsof -t -i :端口` 取 PID）。
-
-## 发布 API
-
-`POST /api/admin/strategy-reports`（生产上从 ssh 内打 localhost:8083，绕开外网 TLS/代理问题）：
-
-```json
-{
-  "slug": "strategy-YYYYMM",     // 战略报告必须显式给 slug；命名沿用 strategy-202607 惯例
-  "title": "NBDpsy YYYY年M月战略报告",
-  "version_label": "v1",          // 改版递增 v1.1 / v2
-  "content_html": "<完整HTML>",
-  "report_type": "strategy"      // 必填显式："strategy"（仅admin可见）或 "operation"（运营可见）
-}
+```bash
+python3 tools/publish_strategy_report.py --dry-run \
+  --html "$REPORT_HTML" --slug "$REPORT_SLUG" --title "$REPORT_TITLE" \
+  --generated-at "$GENERATED_AT" --version-label "$VERSION_LABEL"
 ```
 
-- **同 slug 覆盖发布是安全路径**：服务端是 `ON CONFLICT DO UPDATE`，划线批注保留、id 不变。
-  发布后必查 `SELECT id, slug, version_label, length(content_html) FROM strategy_reports WHERE slug=...`
-  确认 id 未变、版本正确——slug 打错会静默新建一份。
-- 大体积 JSON 走「本地生成 payload.json → scp 到生产 /tmp → 生产上 curl --data @file → 用完删除」，
-  避免本地网络截断 POST 正文的历史坑。
+检查退出码和输出的 `outcome=dry-run`。预检只核对片段和提交字段，不验证管理员权限或读者范围。该工具的外部接口未传 `report_type`，本流程只用其离线预检，切勿删掉 `--dry-run` 直接发管理层报告。仅安装技能目录时可按上面的清单本地核对。
 
-## 铸 admin JWT（发布凭据）
+## 按授权发布
 
-后端 Claims 四个非 Optional 字段：`sub`(**i64 数字，字符串会 401**) / `role`(String) / `exp` / `iat`
-（缺 iat 同样 401，且错误信息与密钥错完全相同，极易误判）。HS256 手工铸（勿用 PyJWT，其新版强制
-sub 为字符串）：
+1. 核对用户授权的月份、最终稿、新建或修订、版本和可见范围。仅制作、预览或查报告时不提交。确认管理员会话有效，缺少权限就停。禁止导出生产密钥、自签令牌或往浏览器注入凭据。
+2. 按目标 `slug` 只读核对现有记录。新建战略报告沿用 `strategy-YYYYMM`，已存在则停止。修订必须匹配原 ID、月份、类型和版本，保留原 `slug` 并递增版本标签。运营报告按已有运营命名约定另建，不能覆盖战略报告。
+3. 使用已有授权的管理后台发布入口，或在同等管理员权限下提交一次 `POST /api/admin/strategy-reports`。明确传入 `slug`、`title`、`version_label`、`content_html` 和 `report_type`。仅管理层可见时传 `strategy`，已获授权的运营版传 `operation`。
+4. 相同 `slug` 可能直接覆盖原记录，写错可能另建。超时、冲突或回执不明时先查记录和后台页面，不能改名重发、自动覆盖或反复提交。无法核实则报告待确认。
 
-```python
-import base64, hashlib, hmac, json, time
-def b64(x): return base64.urlsafe_b64encode(x).rstrip(b"=").decode()
-now = int(time.time())
-h = b64(json.dumps({"alg":"HS256","typ":"JWT"}, separators=(",",":")).encode())
-p = b64(json.dumps({"sub":1,"role":"admin","exp":now+3600,"iat":now}, separators=(",",":")).encode())
-sig = b64(hmac.new(SECRET.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest())
-token = f"{h}.{p}.{sig}"
-```
+## 回读与归档
 
-`SECRET` 从生产 `.env` 取：`ssh nbdpsy "grep -m1 '^JWT_SECRET=' /home/ubuntu/NBDpsy/.env | cut -d= -f2-"`。
-sub=1 是管理员账号。token 短时（1h）用完即弃，SECRET 不回显不入库不进 git。
+按目标 `slug` 查询 `strategy_reports`，核对 ID、标题、类型、版本标签和 `length(content_html)`。新建应只有一条匹配记录，修订应保留原 ID 和批注。使用已授权会话打开 [管理后台战略规划](https://manage.nbdpsy.com/strategy)，确认正确栏目、报告版本、iframe 内标题与图表、批注侧栏和读者范围。只有记录和页面都核实后才报告发布成功。
 
-## 生产端最终目视
-
-后台读 `localStorage.getItem('token')` 做鉴权：Playwright 先开 `https://manage.nbdpsy.com/login`
-（拿 origin），`localStorage.setItem('token', '<铸的JWT>')`，再进 `/strategy`——确认报告出现在
-「战略报告」tab、默认选中最新版、iframe 内标题/卡片/图表渲染正常、批注侧栏在。
-截图放 scratchpad 或 `.playwright-mcp/`，用完即删，不落仓库。
-
-## 归档
-
-底稿 markdown（去掉「给转换者」的注记行）写入 NBDpsy 仓库 `docs/战略报告-<年月>-底稿.md`，
-commit（`docs(strategy): ...`）+ push；push 后看一眼远程部署日志（docs-only 不触发重建属预期）。
-底稿是下一期报告的基线来源——下一期不必再从库里扒 HTML。
+将审定后的 Markdown 底稿按同类报告的归档约定写入 NBDpsy 主仓库。战略报告沿用 `docs/战略报告-<年月>-底稿.md`。去掉临时转换备注、身份信息和敏感明细，保留口径、观察窗口与可追溯出处。在有对应授权时提交或推送，推送后核对远端结果。清理本次临时查询、数据导出和截图，禁止将其一并提交。
