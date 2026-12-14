@@ -258,3 +258,18 @@ def test_cli_missing_workdir_exit_two(tmp_path):
         capture_output=True, text=True)
     assert r.returncode == 2
     assert "error" in json.loads(r.stdout)
+
+
+def test_v3_beats_detect_missing_final_shot(tmp_path, monkeypatch):
+    """一个生成段切成两镜，缺末镜时即使成片时长吻合也要报错。"""
+    cv = _patch_probe(monkeypatch, {
+        "shot-01.mp4": 6.0, "narr-01.mp3": 5.8, "final.mp4": 6.0,
+    })
+    plan = {"shots": [], "beats": [{"index": 1}, {"index": 2}], "segments": [{"index": 1}]}
+    (tmp_path / "shots.json").write_text(json.dumps(plan), encoding="utf-8")
+    _make_shot(tmp_path, "01", cues=GOOD_CUES)
+    (tmp_path / "final.mp4").write_bytes(b"x")
+
+    report = cv.run(tmp_path, total_min=5, total_max=180)
+    assert report["ok"] is False
+    assert [item["file"] for item in report["missing"]] == ["shot-02.mp4"]

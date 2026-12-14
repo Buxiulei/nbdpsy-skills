@@ -9,6 +9,13 @@ from PIL import Image
 SCRIPT = Path(__file__).parent.parent / "nbdpsy-content-reviewer" / "scripts" / "check_images.py"
 
 
+def test_check_images_help_displays_canvas_percent():
+    r = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "--canvas" in r.stdout and "portrait:" in r.stdout and "landscape:" in r.stdout
+    assert r.stdout.count("±2%") == 2 and "%%" not in r.stdout
+
+
 def _make_png(path: Path, w: int, h: int) -> None:
     Image.new("RGB", (w, h), (168, 181, 196)).save(path)
 

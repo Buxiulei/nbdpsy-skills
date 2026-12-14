@@ -160,8 +160,9 @@ def main() -> None:
     ap.add_argument("--dir", required=True, help="配图目录")
     ap.add_argument("--pages", type=int, default=None,
                     help="应有页数 N（对照 P01..PN）；省略即不校验页数（公众号无页号命名）")
+    canvas_help = " | ".join(f"{c}: {allowed_desc(c)}" for c in sorted(CANVAS_PROFILES))
     ap.add_argument("--canvas", choices=sorted(CANVAS_PROFILES), default=DEFAULT_CANVAS,
-                    help=" | ".join(f"{c}: {allowed_desc(c)}" for c in sorted(CANVAS_PROFILES)))
+                    help=canvas_help.replace("%", "%%"))
     a = ap.parse_args()
 
     img_dir = Path(a.dir)

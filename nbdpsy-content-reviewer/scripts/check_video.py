@@ -136,7 +136,7 @@ def run(workdir: Path, *, total_min: float, total_max: float) -> dict:
     shots_plan = workdir / "shots.json"
     if shots_plan.is_file():
         plan = json.loads(shots_plan.read_text(encoding="utf-8"))
-        expected_shots = len(plan.get("shots") or [])
+        expected_shots = len(plan.get("shots") or plan.get("beats") or [])
 
     def _missing(name: str, nn: str) -> None:
         if expected_shots is not None:
