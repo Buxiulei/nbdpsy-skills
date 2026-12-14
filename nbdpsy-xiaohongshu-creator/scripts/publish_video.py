@@ -160,6 +160,7 @@ def do_publish(args, api_base, key):
     if args.dry_run:
         print(json.dumps({"outcome": "dry_run", "title": title, "content_chars": len(content),
                           "topics": topics, "media_kind": media_kind,
+                          "account": args.account, "schedule_time": args.schedule,
                           "media": str(args.video or args.audio), "cover": str(args.cover),
                           "cover_receipt": receipt, "extras": extras,
                           "intent": intent_summary(intent), "warnings": warnings},
@@ -547,6 +548,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="只打 payload 摘要与凭证校验结果")
     ap.add_argument("--api-base", help="API base（默认凭据 NBDPSY_XHS_API_BASE）")
     args = ap.parse_args()
+    pn.validate_publish_args(ap, args)
 
     if args.ledger_check is not None:
         try:

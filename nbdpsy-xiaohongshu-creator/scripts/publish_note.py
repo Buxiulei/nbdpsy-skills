@@ -1495,6 +1495,7 @@ def main():
     ap.add_argument("--ledger-check", nargs="?", const="", metavar="路径",
                     help="读欠账：列出所有未闭环行（有欠账 exit 3；台账不存在 exit 4，那不是闭环）")
     args = ap.parse_args()
+    validate_publish_args(ap, args)
 
     # 这两条不打网络、不需要凭据：出图后自查凭证、接手时先读欠账
     if args.ledger_check is not None:
@@ -1883,6 +1884,21 @@ def main():
             out["ledger"] = str(lp)
         print(json.dumps(out, ensure_ascii=False))
         sys.exit(1)
+
+
+def validate_publish_args(ap, args):
+    """两条发布 CLI 都在读取凭据、分派操作和写台账之前校验。"""
+    if args.schedule is not None and not args.schedule.strip():
+        ap.error("--schedule 不能为空，定时发布请填写带时区的时间，立即发布请省略该参数")
+    if not args.dry_run:
+        return
+    for mode in ("confirm_cover", "list_accounts", "self_check", "extension_info",
+                 "wait_login", "check_cookie", "delete_note", "delete_status", "manifest",
+                 "artifacts", "notes", "refresh", "list_jobs", "reschedule", "cancel",
+                 "upload_images", "list_uploads", "recheck", "record_remedy", "fix_cover", "job"):
+        value = getattr(args, mode, None)
+        if value is not None and value is not False:  # 显式传入的任务号 0 也算选中该操作
+            ap.error(f"--dry-run 仅用于预演新发布，不能与 --{mode.replace('_', '-')} 同用")
 
 
 if __name__ == "__main__":
