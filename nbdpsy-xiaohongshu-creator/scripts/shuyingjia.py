@@ -23,9 +23,13 @@ class _NoRedirect(http.HTTPRedirectHandler):
         return None
 
 
-def request(method, path, params=None, json=None):
+def request(method, path, params=None, json=None, *, data=None):
     """固定 HTTPS 目标。禁代理、跳转和重试，绝不将密钥放入 URL。"""
-    if method not in ("GET", "POST") or not re.fullmatch(r"(?:/[a-z0-9-]+)+", path):
+    if data is not None:
+        if (method != "POST" or json is not None or not isinstance(data, bytes)
+                or not re.fullmatch(r"/workbench/video-uploads/[A-Za-z0-9_-]{22}/chunks/[0-9]+", path)):
+            raise ValueError
+    elif method not in ("GET", "POST") or not re.fullmatch(r"(?:/[a-z0-9-]+)+", path):
         raise ValueError
     key = get_secret(XHS_API_KEY)
     if not key or not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
@@ -33,8 +37,10 @@ def request(method, path, params=None, json=None):
     url = _BASE + path + ("?" + urlencode(params) if params else "")
     headers = {"Authorization": "Bearer " + key, "Accept": "application/json",
                "User-Agent": "NBDpsy-Shuyingjia-CLI"}
-    body = None
-    if json is not None:
+    body = data
+    if data is not None:
+        headers["Content-Type"] = "application/octet-stream"
+    elif json is not None:
         headers["Content-Type"] = "application/json"
         body = codec.dumps(json, ensure_ascii=False).encode("utf-8")
     req = http.Request(url, body, headers, method=method)
@@ -69,7 +75,7 @@ def _dashboard(args, req):
     order = ("attention", "unchecked", "healthy")
     items.sort(key=lambda row: order.index(row["state"]))
     counts = {s: sum(row["state"] == s for row in items) for s in order}
-    job_fields = ("job_id", "account_id", "title", "status", "created_at", "schedule_time")
+    job_fields = ("job_id", "account_id", "title", "media_type", "status", "created_at", "schedule_time")
     return {
         "accounts": {
             "total": len(items), **counts, "items": items,
@@ -231,6 +237,11 @@ def main(argv=None):
             "credentials": "请先配置 NBDPSY_XHS_API_KEY",
             "arguments": "命令或参数无效，请查看 --help 或 list",
             "embedded_topics": "请移除正文末尾的话题，改用 --topic 逐个指定",
+            "video": "请选择支持格式的本地视频，文件不能为空或超过 4 GiB",
+            "cover": "仅视频可另选封面，请使用不超过 10 MiB 的 JPEG、PNG 或 WebP 图片",
+            "video_changed": "上传期间视频已变更，未提交发布任务",
+            "upload_receipt": "视频上传回执不符，未提交发布任务",
+            "schedule_expired": "定时时间已过，未提交发布任务",
             "job_mismatch": "任务或所属账号不匹配，请核对任务号和账号",
             "invalid_response": "响应无效，请先核对当前状态",
         }.get(str(exc), "参数、文件或响应无效，请检查输入和当前状态")

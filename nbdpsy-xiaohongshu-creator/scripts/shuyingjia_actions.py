@@ -1,4 +1,4 @@
-"""薯营家图文、私信与欢迎语。命令行只接收文案文件名，未确认时只做本地校验。"""
+"""薯营家图文、视频、私信与欢迎语。命令行只接收文案文件名，未确认时只做本地校验。"""
 import base64
 import re
 import sys
@@ -8,13 +8,18 @@ from pathlib import Path
 from urllib.parse import unquote
 from uuid import UUID
 
+_VIDEO_EXTENSIONS = {".mp4", ".mov", ".flv", ".f4v", ".mkv", ".rm", ".rmvb", ".m4v", ".mpg", ".mpeg", ".ts"}
+
 
 def register_actions(add):
-    p = add("publish", "单号图文发布，图片按参数顺序上传", _publish, change=True)
+    p = add("publish", "单号发布图文或视频，图片按参数顺序上传", _publish, change=True)
     p.add_argument("--account-id", type="positive", required=True)
     p.add_argument("--title-file", required=True, help="标题 UTF-8 文件，- 表示标准输入")
     p.add_argument("--text-file", required=True, help="正文 UTF-8 文件，- 表示标准输入")
-    p.add_argument("--image", action="append", required=True, help="本地 JPEG、PNG 或 WebP，可重复")
+    media = p.add_mutually_exclusive_group(required=True)
+    media.add_argument("--image", action="append", help="本地 JPEG、PNG 或 WebP，可重复")
+    media.add_argument("--video", help="单个本地视频，最大 4 GiB，支持 " + " ".join(sorted(_VIDEO_EXTENSIONS)))
+    p.add_argument("--cover", help="视频封面，可选本地 JPEG、PNG 或 WebP，最大 10 MiB")
     p.add_argument("--topic", action="append", default=[], help="单个话题，可重复")
     p.add_argument("--mention", action="append", default=[], help="单个昵称，可重复，默认不提及")
     p.add_argument("--schedule-time", help="未来的 ISO 8601 时间，含时区偏移")
@@ -113,6 +118,33 @@ def _images(paths, encode):
     return images
 
 
+def _upload_video(request, account_id, path, stat):
+    route = "/workbench/video-uploads"
+    size = stat.st_size
+    with path.open("rb") as src:
+        session = request("POST", route, json={"account_id": account_id, "filename": path.name, "total_size": size})
+        upload_id = session.get("upload_id")
+        chunk_size, count = session.get("chunk_size"), session.get("chunk_count")
+        if (not isinstance(upload_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{22}", upload_id)
+                or type(chunk_size) is not int or not 0 < chunk_size <= 90 * 1024 ** 2
+                or type(count) is not int or count != (size + chunk_size - 1) // chunk_size):
+            raise ValueError("upload_receipt")
+        for index in range(count):
+            expected = min(chunk_size, size - index * chunk_size)
+            chunk = src.read(expected)
+            if len(chunk) != expected:
+                raise ValueError("video_changed")
+            receipt = request("POST", f"{route}/{upload_id}/chunks/{index}",
+                              params={"account_id": account_id}, data=chunk)
+            fields = {"index": index, "size": expected, "chunk_count": count}
+            if any(type(receipt.get(k)) is not int or receipt[k] != v for k, v in fields.items()):
+                raise ValueError("upload_receipt")
+        current = path.stat()
+        if current.st_size != size or current.st_mtime_ns != stat.st_mtime_ns:
+            raise ValueError("video_changed")
+    return upload_id
+
+
 def _publish(a, request):
     if a.title_file == a.text_file == "-":
         raise ValueError
@@ -127,14 +159,40 @@ def _publish(a, request):
         when = datetime.fromisoformat(a.schedule_time)
         if when.tzinfo is None or when <= datetime.now(timezone.utc):
             raise ValueError
-    images = _images(a.image, a.confirm)
+    if a.video is not None:
+        path = Path(a.video)
+        if path.suffix.lower() not in _VIDEO_EXTENSIONS or not path.is_file():
+            raise ValueError("video")
+        stat = path.stat()
+        if not 0 < stat.st_size <= 4 * 1024 ** 3:
+            raise ValueError("video")
+        preview = {"media_type": "video", "video_size": stat.st_size, "has_cover": a.cover is not None}
+        media = {"video_size": stat.st_size}
+        if a.cover is not None:
+            if Path(a.cover).suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
+                raise ValueError("cover")
+            try:
+                covers = _images([a.cover], a.confirm)
+            except ValueError:
+                raise ValueError("cover") from None
+            if a.confirm:
+                media["cover"] = covers[0]
+        if a.confirm:
+            media["video_upload_id"] = _upload_video(request, a.account_id, path, stat)
+            if a.schedule_time is not None and when <= datetime.now(timezone.utc):
+                raise ValueError("schedule_expired")
+    else:
+        if a.cover is not None:
+            raise ValueError("cover")
+        preview = {"image_count": len(a.image)}
+        media = {"images": _images(a.image, a.confirm)}
     if not a.confirm:
-        return {"account_id": a.account_id, "image_count": len(a.image), "schedule_time": a.schedule_time,
+        return {"account_id": a.account_id, **preview, "schedule_time": a.schedule_time,
                 "title_length": len(title) + len(_EMOJI.findall(title)), "text_length": len(content),
                 "topic_count": len(topics), "mention_count": len(mentions)}
     job = request("POST", "/workbench/publish-jobs", json={
         "account_id": a.account_id, "confirmed": True, "title": title, "content": content,
-        "images": images, "topics": topics, "mentions": mentions, "schedule_time": a.schedule_time,
+        **media, "topics": topics, "mentions": mentions, "schedule_time": a.schedule_time,
     })
     if type(job.get("job_id")) is not int or job["job_id"] <= 0 or job.get("status") != "pending":
         return {"ok": False, "status": "unknown", "account_id": a.account_id}

@@ -107,6 +107,33 @@ def test_business_errors_are_private_even_for_http_success(capsys, monkeypatch):
     run(capsys, "me", False)
 
 
+def test_video_chunk_transport(monkeypatch):
+    monkeypatch.setattr(cli, "get_secret", lambda _: "SENSITIVE")
+    route = "/workbench/video-uploads/" + "Ab_-" + "1" * 18 + "/chunks/0"
+    chunk = b"\xff\x00\x12"
+
+    def opened(opener, req, **kw):
+        assert req.full_url == "https://xhs.nbdpsy.com/api/messages" + route + "?account_id=7"
+        assert req.get_method() == "POST" and req.get_header("Authorization") == "Bearer SENSITIVE"
+        assert req.get_header("Content-type") == "application/octet-stream" and req.data == chunk
+        return BytesIO(b'{"index":0,"size":3,"chunk_count":1}')
+
+    monkeypatch.setattr(request.OpenerDirector, "open", opened)
+    assert cli.request("POST", route, params={"account_id": 7}, data=chunk)["size"] == len(chunk)
+    for path in ("/workbench/publish-jobs", route + "?admin=1", route.replace("Ab_", "../")):
+        with pytest.raises(ValueError):
+            cli.request("POST", path, params={"account_id": 7}, data=chunk)
+
+
+def test_job_preserves_video_and_individual_receipts(capsys, monkeypatch):
+    receipt = {"job_id": 5, "account_id": 7, "media_type": "video", "applied": {
+        "topics_requested": ["片段"], "topics_applied": ["片段"], "topics_failed": [],
+        "mentions_requested": ["甲", "乙"], "mentions_applied": ["乙"], "mentions_failed": ["甲"],
+    }}
+    monkeypatch.setattr(cli, "request", lambda *a: receipt)
+    assert run(capsys, "job --job-id 5 --account-id 7")["data"] == receipt
+
+
 def test_archive_requires_matching_receipt(capsys, monkeypatch):
     monkeypatch.setattr(cli, "request", lambda *a: {"id": 8, "content": "SENSITIVE"})
     run(capsys, "take-archive --archive-id 7 --confirm", False)
