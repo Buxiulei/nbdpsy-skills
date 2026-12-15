@@ -31,7 +31,8 @@ def request(method, path, params=None, json=None):
     if not key or not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
         raise ValueError("credentials")
     url = _BASE + path + ("?" + urlencode(params) if params else "")
-    headers = {"Authorization": "Bearer " + key, "Accept": "application/json"}
+    headers = {"Authorization": "Bearer " + key, "Accept": "application/json",
+               "User-Agent": "NBDpsy-Shuyingjia-CLI"}
     body = None
     if json is not None:
         headers["Content-Type"] = "application/json"

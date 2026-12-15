@@ -157,7 +157,7 @@ def test_cancel_transport(capsys, monkeypatch, status):
     monkeypatch.setattr(cli, "get_secret", lambda key: "SENSITIVE" if key == "NBDPSY_XHS_API_KEY" else None)
 
     def opened(opener, req, **kw):
-        calls.append(req.full_url)
+        calls.append((req.full_url, req.get_header("User-agent")))
         assert req.get_method() == "POST" and req.get_header("Authorization") == "Bearer SENSITIVE"
         assert json.loads(req.data) == {"account_id": 7, "confirmed": True}
         redirect = next(h for h in opener.handlers if isinstance(h, request.HTTPRedirectHandler))
@@ -174,6 +174,6 @@ def test_cancel_transport(capsys, monkeypatch, status):
 
     monkeypatch.setattr(request.OpenerDirector, "open", opened)
     result = run(capsys, "cancel --account-id 7 --job-id 5 --confirm", status == 200)
-    assert calls == ["https://xhs.nbdpsy.com/api/messages/workbench/publish-jobs/5/cancel"]
+    assert calls == [("https://xhs.nbdpsy.com/api/messages/workbench/publish-jobs/5/cancel", "NBDpsy-Shuyingjia-CLI")]
     if status == "unconfirmed":
         assert result["data"]["status"] == "publishing"
