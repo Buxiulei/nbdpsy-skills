@@ -110,6 +110,20 @@ UPLOAD = {"upload_id": "Aa_" + "7" * 18 + "-", "chunk_size": 4, "chunk_count": 2
 CHUNK = {"index": 0, "size": 4, "chunk_count": 2}
 
 
+@pytest.mark.parametrize("owner,ok", [(7, True), (8, False), (7.0, False), ("7", False), (None, False)])
+def test_publish_receipt_must_match_confirmed_account(cli, owner, ok):
+    run, service = cli
+    Path("clip.MP4").write_bytes(b"abcdefg")
+    service.side_effect = [UPLOAD, CHUNK, {**CHUNK, "index": 1, "size": 3},
+                           {"account_id": owner, "job_id": 6, "status": "pending", "debug": "private-debug"}]
+    data = run([*VIDEO, "--confirm"], ok)["data"]
+    if ok:
+        assert data == {"account_id": 7, "job_id": 6, "status": "pending"}
+    else:
+        assert data == {"ok": False, "account_id": 7, "job_id": 6, "status": "unknown"}
+    assert service.call_count == 4
+
+
 @pytest.mark.parametrize("ext", ["MP4", "mov", "flv", "f4v", "mkv", "rm", "rmvb", "m4v", "mpg", "mpeg", "ts"])
 def test_video_preview_only_reads_local_metadata(cli, ext):
     run, service = cli

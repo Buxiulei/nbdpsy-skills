@@ -6,6 +6,7 @@ import re
 from urllib import request as http
 from urllib.error import HTTPError
 from urllib.parse import urlencode
+from uuid import uuid4
 
 from nbdpsy_common import XHS_API_KEY, get_secret
 from shuyingjia_actions import register_actions
@@ -37,6 +38,8 @@ def request(method, path, params=None, json=None, *, data=None):
     url = _BASE + path + ("?" + urlencode(params) if params else "")
     headers = {"Authorization": "Bearer " + key, "Accept": "application/json",
                "User-Agent": "NBDpsy-Shuyingjia-CLI"}
+    if method == "POST" and path == _JOBS:
+        headers["Idempotency-Key"] = str(uuid4())
     body = data
     if data is not None:
         headers["Content-Type"] = "application/octet-stream"

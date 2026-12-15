@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib import request
 from urllib.error import HTTPError
+from uuid import UUID
 
 import pytest
 
@@ -105,6 +106,23 @@ def test_business_errors_are_private_even_for_http_success(capsys, monkeypatch):
     raw = b'{"ok":false,"error":"SENSITIVE","detail":"SENSITIVE","debug":"SENSITIVE"}'
     monkeypatch.setattr(request.OpenerDirector, "open", lambda *a, **kw: BytesIO(raw))
     run(capsys, "me", False)
+
+
+def test_each_publish_request_gets_a_distinct_idempotency_key(monkeypatch):
+    monkeypatch.setattr(cli, "get_secret", lambda _: "SENSITIVE")
+    keys = []
+
+    def opened(opener, req, **kw):
+        keys.append(req.get_header("Idempotency-key"))
+        return BytesIO(b"{}")
+
+    monkeypatch.setattr(request.OpenerDirector, "open", opened)
+    cli.request("POST", "/workbench/publish-jobs", json={})
+    cli.request("POST", "/workbench/publish-jobs", json={})
+    cli.request("GET", "/workbench/publish-jobs")
+    cli.request("POST", "/workbench/video-uploads", json={})
+    assert keys[0] != keys[1] and all(UUID(key).version == 4 for key in keys[:2])
+    assert keys[2:] == [None, None]
 
 
 def test_video_chunk_transport(monkeypatch):

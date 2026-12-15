@@ -194,8 +194,11 @@ def _publish(a, request):
         "account_id": a.account_id, "confirmed": True, "title": title, "content": content,
         **media, "topics": topics, "mentions": mentions, "schedule_time": a.schedule_time,
     })
-    if type(job.get("job_id")) is not int or job["job_id"] <= 0 or job.get("status") != "pending":
+    if type(job.get("job_id")) is not int or job["job_id"] <= 0:
         return {"ok": False, "status": "unknown", "account_id": a.account_id}
+    owner = job.get("account_id", a.account_id)
+    if type(owner) is not int or owner != a.account_id or job.get("status") != "pending":
+        return {"ok": False, "status": "unknown", "account_id": a.account_id, "job_id": job["job_id"]}
     return {"job_id": job["job_id"], "status": "pending", "account_id": a.account_id}
 
 
