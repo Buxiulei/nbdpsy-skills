@@ -22,6 +22,8 @@ NBDpsy 心理科普内容与运营工具包。Claude Code 和 Codex 可安装同
 
 **小红书的两个目录要一起装。** 新笔记按[现行配图工序](nbdpsy-xiaohongshu/references/04-配图.md)制作。需要复查旧工序③的封面和系列规范时，查[旧版封面与系列](nbdpsy-xiaohongshu-creator/references/cover-and-series.md)。已有定稿看[预览与发布](nbdpsy-xiaohongshu/references/05-发布.md)，查任务、核对笔记和排障直接看[运营操作](nbdpsy-xiaohongshu/references/07-运营.md)。
 
+在[薯营家](https://xhs.nbdpsy.com/messages/)看结果，或直接问「最近哪些发布失败，哪些账号需要处理」。现有小红书技能会用 [薯营家 CLI](nbdpsy-xiaohongshu/references/08-薯营家.md) 查询并附任务号和页面链接，执行操作前核对授权。
+
 ## 安装与更新
 
 在使用技能的电脑上准备好 Git 和 Python 3。克隆仓库后，在仓库根目录运行对应安装脚本。
